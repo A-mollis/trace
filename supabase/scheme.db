@@ -1,0 +1,70 @@
+-- ============================================
+-- TRACE PWA - Complete Database Schema
+-- ============================================
+
+-- 1. Create the 'taps' table
+DROP TABLE IF EXISTS public.taps CASCADE;
+CREATE TABLE public.taps (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id text NOT NULL,
+  button_id text NOT NULL,
+  tapped_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+  date text,
+  hour int
+);
+
+-- 2. Create trigger function to auto-populate date and hour
+CREATE OR REPLACE FUNCTION public.set_tap_date_hour()
+RETURNS trigger AS $$
+BEGIN
+  NEW.date := to_char(NEW.tapped_at AT TIME ZONE 'UTC', 'YYYY-MM-DD');
+  NEW.hour := extract(hour FROM NEW.tapped_at AT TIME ZONE 'UTC')::int;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 3. Create trigger that runs before insert
+DROP TRIGGER IF EXISTS taps_set_date_hour ON public.taps;
+CREATE TRIGGER taps_set_date_hour
+  BEFORE INSERT ON public.taps
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_tap_date_hour();
+
+-- 4. Create the 'admin_settings' table
+DROP TABLE IF EXISTS public.admin_settings CASCADE;
+CREATE TABLE public.admin_settings (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+  key text NOT NULL UNIQUE,
+  value text NOT NULL
+);
+
+-- 5. Set the Admin Password
+INSERT INTO public.admin_settings (key, value)
+VALUES ('admin_password', 'trace2024admin');
+
+-- 6. Enable Row Level Security (RLS)
+ALTER TABLE public.taps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_settings ENABLE ROW LEVEL SECURITY;
+
+-- 7. Create Access Policies for taps table
+DROP POLICY IF EXISTS "Enable insert for all users" ON public.taps;
+CREATE POLICY "Enable insert for all users" 
+ON public.taps FOR INSERT 
+WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Enable select for all users" ON public.taps;
+CREATE POLICY "Enable select for all users" 
+ON public.taps FOR SELECT 
+USING (true);
+
+-- 8. Create Access Policy for admin_settings table
+DROP POLICY IF EXISTS "Enable select for all users" ON public.admin_settings;
+CREATE POLICY "Enable select for all users" 
+ON public.admin_settings FOR SELECT 
+USING (true);
+
+-- ============================================
+-- Schema Setup Complete
+-- Admin Password: trace2024admin
+-- ============================================
